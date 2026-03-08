@@ -345,6 +345,21 @@
     .progress-overlay .text.notice { color: var(--accent); }
     .progress-overlay .text.warn { color: #b91c1c; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .page-footer {
+      margin-top: 3rem;
+      padding: 1.5rem 1rem;
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      line-height: 1.8;
+      border-top: 1px solid var(--border);
+    }
+    .page-footer a {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .page-footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -483,6 +498,12 @@
         <p id="export-msg" class="msg hidden"></p>
       </div>
     </section>
+
+    <footer class="page-footer">
+      <p>本排班工具，由「熊貓原點有限公司」維護。</p>
+      <p>若有任何建議或靈感，歡迎聯繫 <a href="mailto:panda@nps.tw">panda@nps.tw</a></p>
+      <p>本司代理各領域軟體、硬體採購，詳情請洽詢：<a href="https://nps.tw" target="_blank" rel="noopener">nps.tw</a></p>
+    </footer>
   </div>
 
   <!-- 正在進行中 / 通知 overlay -->
