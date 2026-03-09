@@ -412,6 +412,32 @@
           </table>
         </div>
       </div>
+      <div class="card">
+        <h2>延伸設定：每人最低／最多上班班數</h2>
+        <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:0.75rem;">
+          可統一設定每位人員每月或每週的最低／最多上班班數。若在「人員管理 &gt; 編輯」中有為個別人員設定，將<span style="font-weight:600;">優先採用個人設定</span>。
+        </p>
+        <div class="form-row">
+          <label>每人最低</label>
+          <select id="global-min-unit">
+            <option value="none">不設定</option>
+            <option value="month">每月至少</option>
+            <option value="week">每週至少</option>
+          </select>
+          <input type="number" id="global-min-amount" min="0" style="width:5rem;" placeholder="0">
+          <span style="color:var(--text-muted);font-size:0.85rem;">班</span>
+        </div>
+        <div class="form-row">
+          <label>每人最多</label>
+          <select id="global-max-unit">
+            <option value="none">不設定</option>
+            <option value="month">每月最多</option>
+            <option value="week">每週最多</option>
+          </select>
+          <input type="number" id="global-max-amount" min="0" style="width:5rem;" placeholder="0">
+          <span style="color:var(--text-muted);font-size:0.85rem;">班</span>
+        </div>
+      </div>
     </section>
 
     <!-- 人員管理 -->
@@ -557,6 +583,32 @@
           <button type="button" class="btn btn-ghost" id="staff-edit-reset-dates-btn">重新整理（清空指定日期）</button>
         </div>
       </div>
+      <div class="field-block">
+        <div class="label">個人最低／最多上班班數（優先於「班表條件」設定）</div>
+        <div class="form-row" style="margin-bottom:0.5rem;">
+          <label style="min-width:auto;">最低</label>
+          <select id="staff-edit-min-unit">
+            <option value="inherit">沿用班表設定</option>
+            <option value="none">不設定</option>
+            <option value="month">每月至少</option>
+            <option value="week">每週至少</option>
+          </select>
+          <input type="number" id="staff-edit-min-amount" min="0" style="width:5rem;" placeholder="0">
+          <span style="color:var(--text-muted);font-size:0.85rem;">班</span>
+        </div>
+        <div class="form-row">
+          <label style="min-width:auto;">最多</label>
+          <select id="staff-edit-max-unit">
+            <option value="inherit">沿用班表設定</option>
+            <option value="none">不設定</option>
+            <option value="month">每月最多</option>
+            <option value="week">每週最多</option>
+          </select>
+          <input type="number" id="staff-edit-max-amount" min="0" style="width:5rem;" placeholder="0">
+          <span style="color:var(--text-muted);font-size:0.85rem;">班</span>
+        </div>
+        <p id="staff-edit-workrule-summary" style="color:var(--text-muted);font-size:0.8rem;margin-top:0.25rem;"></p>
+      </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-primary" id="staff-edit-save">儲存</button>
         <button type="button" class="btn btn-ghost" id="staff-edit-close">關閉</button>
@@ -601,17 +653,34 @@
   function load() {
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { staff: [], shiftTypes: [], assignments: {}, weeklyRequirements: {} };
+      if (!raw) return {
+        staff: [],
+        shiftTypes: [],
+        assignments: {},
+        weeklyRequirements: {},
+        workRules: {
+          globalMin: { unit: 'none', amount: null },
+          globalMax: { unit: 'none', amount: null }
+        }
+      };
       var d = JSON.parse(raw);
       d.assignments = d.assignments || {};
       d.staff = d.staff || [];
       d.shiftTypes = d.shiftTypes || [];
       d.weeklyRequirements = d.weeklyRequirements || {};
+      d.workRules = d.workRules || {
+        globalMin: { unit: 'none', amount: null },
+        globalMax: { unit: 'none', amount: null }
+      };
       d.staff = (d.staff || []).map(function(s) {
         s.allowedShifts = Array.isArray(s.allowedShifts) ? s.allowedShifts : [];
         s.disallowedShifts = Array.isArray(s.disallowedShifts) ? s.disallowedShifts : [];
         s.unavailableWeekdays = Array.isArray(s.unavailableWeekdays) ? s.unavailableWeekdays : [];
         s.unavailableDates = Array.isArray(s.unavailableDates) ? s.unavailableDates : [];
+        s.minWorkUnit = s.minWorkUnit || null;   // 'week' | 'month' | null(沿用/不設定)
+        s.minWorkAmount = typeof s.minWorkAmount === 'number' ? s.minWorkAmount : null;
+        s.maxWorkUnit = s.maxWorkUnit || null;
+        s.maxWorkAmount = typeof s.maxWorkAmount === 'number' ? s.maxWorkAmount : null;
         return s;
       });
       return d;
@@ -637,6 +706,27 @@
     return state.data.staff.find(function(s) { return s.id === id; });
   }
 
+  function getGlobalWorkRules() {
+    var wr = state.data.workRules || {};
+    return {
+      globalMin: wr.globalMin || { unit: 'none', amount: null },
+      globalMax: wr.globalMax || { unit: 'none', amount: null }
+    };
+  }
+
+  function getEffectiveWorkRulesForStaff(staff) {
+    staff = staff || {};
+    var g = getGlobalWorkRules();
+    var minUnit = staff.minWorkUnit != null ? staff.minWorkUnit : g.globalMin.unit;
+    var minAmount = staff.minWorkAmount != null ? staff.minWorkAmount : g.globalMin.amount;
+    var maxUnit = staff.maxWorkUnit != null ? staff.maxWorkUnit : g.globalMax.unit;
+    var maxAmount = staff.maxWorkAmount != null ? staff.maxWorkAmount : g.globalMax.amount;
+    return {
+      min: { unit: minUnit, amount: minAmount },
+      max: { unit: maxUnit, amount: maxAmount }
+    };
+  }
+
   function staffCanWorkShift(staff, shiftId) {
     staff = staff || {};
     var allowed = staff.allowedShifts || [];
@@ -653,6 +743,31 @@
     if ((staff.unavailableWeekdays || []).indexOf(dow) >= 0) return false;
     if ((staff.unavailableDates || []).indexOf(dateStr) >= 0) return false;
     return true;
+  }
+
+  function wouldViolateConsecutiveRule(staffId, dateStr) {
+    if (!staffId || !dateStr) return false;
+    var d = new Date(dateStr);
+    function hasWork(ds) {
+      var dayAss = state.data.assignments[ds] || {};
+      return !!dayAss[staffId];
+    }
+    var back = 0;
+    var tmp = new Date(d.getTime());
+    for (var i = 1; i <= 6; i++) {
+      tmp.setDate(tmp.getDate() - 1);
+      var dsBack = tmp.getFullYear() + '-' + String(tmp.getMonth() + 1).padStart(2, '0') + '-' + String(tmp.getDate()).padStart(2, '0');
+      if (hasWork(dsBack)) back++; else break;
+    }
+    var forward = 0;
+    tmp = new Date(d.getTime());
+    for (var j = 1; j <= 6; j++) {
+      tmp.setDate(tmp.getDate() + 1);
+      var dsFwd = tmp.getFullYear() + '-' + String(tmp.getMonth() + 1).padStart(2, '0') + '-' + String(tmp.getDate()).padStart(2, '0');
+      if (hasWork(dsFwd)) forward++; else break;
+    }
+    var total = back + 1 + forward;
+    return total > 6;
   }
 
   function getRequirementsForDayOfWeek(dow) {
@@ -702,6 +817,34 @@
         tr.appendChild(td);
       });
       tbody.appendChild(tr);
+    }
+
+    // 延伸設定：全域每人最低／最多班數
+    var wr = getGlobalWorkRules();
+    var minUnitSel = document.getElementById('global-min-unit');
+    var minAmtInput = document.getElementById('global-min-amount');
+    var maxUnitSel = document.getElementById('global-max-unit');
+    var maxAmtInput = document.getElementById('global-max-amount');
+    if (minUnitSel && minAmtInput && maxUnitSel && maxAmtInput) {
+      minUnitSel.value = wr.globalMin.unit || 'none';
+      minAmtInput.value = wr.globalMin.amount != null ? wr.globalMin.amount : '';
+      maxUnitSel.value = wr.globalMax.unit || 'none';
+      maxAmtInput.value = wr.globalMax.amount != null ? wr.globalMax.amount : '';
+
+      minUnitSel.onchange = maxUnitSel.onchange = function() {
+        state.data.workRules = state.data.workRules || { globalMin: { unit: 'none', amount: null }, globalMax: { unit: 'none', amount: null } };
+        state.data.workRules.globalMin.unit = minUnitSel.value;
+        state.data.workRules.globalMax.unit = maxUnitSel.value;
+        save(state.data);
+      };
+      minAmtInput.onchange = maxAmtInput.onchange = function() {
+        state.data.workRules = state.data.workRules || { globalMin: { unit: 'none', amount: null }, globalMax: { unit: 'none', amount: null } };
+        var minVal = parseInt(minAmtInput.value, 10);
+        var maxVal = parseInt(maxAmtInput.value, 10);
+        state.data.workRules.globalMin.amount = isNaN(minVal) || minVal < 0 ? null : minVal;
+        state.data.workRules.globalMax.amount = isNaN(maxVal) || maxVal < 0 ? null : maxVal;
+        save(state.data);
+      };
     }
   }
 
@@ -939,6 +1082,7 @@
           var eligible = state.data.staff.filter(function(s) {
             if (!staffCanWorkShift(s, shiftId)) return false;
             if (!staffAvailableOnDate(s, dateStr)) return false;
+            if (wouldViolateConsecutiveRule(s.id, dateStr)) return false;
             if (dayAss[s.id]) return false;
             return true;
           });
@@ -1184,6 +1328,7 @@
     staffEditCalMonth = t.getMonth();
     renderStaffEditCalendar();
     refreshStaffEditUnavailableList();
+    initStaffEditWorkRuleInputs(staff);
     document.getElementById('staff-edit-modal').classList.remove('hidden');
     document.getElementById('staff-edit-modal').setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
@@ -1324,6 +1469,54 @@
     renderStaffEditCalendar();
     refreshStaffEditUnavailableList();
   });
+
+  function updateStaffEditWorkRuleSummary(staff) {
+    var summaryEl = document.getElementById('staff-edit-workrule-summary');
+    if (!summaryEl) return;
+    var eff = getEffectiveWorkRulesForStaff(staff);
+    function formatRule(rule, label) {
+      if (!rule || !rule.unit || rule.unit === 'none' || rule.amount == null) return '';
+      var unitText = rule.unit === 'month' ? '每月' : '每週';
+      return unitText + label + rule.amount + ' 班';
+    }
+    var minText = formatRule(eff.min, '至少 ');
+    var maxText = formatRule(eff.max, '最多 ');
+    if (!minText && !maxText) {
+      summaryEl.textContent = '目前未設定此人最低／最多上班班數（若有全域設定則沿用）。';
+    } else {
+      var parts = [];
+      if (minText) parts.push(minText);
+      if (maxText) parts.push(maxText);
+      summaryEl.textContent = '此人目前設定：' + parts.join('；') + '。';
+    }
+  }
+
+  function initStaffEditWorkRuleInputs(staff) {
+    var minUnitSel = document.getElementById('staff-edit-min-unit');
+    var minAmtInput = document.getElementById('staff-edit-min-amount');
+    var maxUnitSel = document.getElementById('staff-edit-max-unit');
+    var maxAmtInput = document.getElementById('staff-edit-max-amount');
+    if (!minUnitSel || !minAmtInput || !maxUnitSel || !maxAmtInput) return;
+    minUnitSel.value = staff.minWorkUnit != null ? staff.minWorkUnit : 'inherit';
+    minAmtInput.value = staff.minWorkAmount != null ? staff.minWorkAmount : '';
+    maxUnitSel.value = staff.maxWorkUnit != null ? staff.maxWorkUnit : 'inherit';
+    maxAmtInput.value = staff.maxWorkAmount != null ? staff.maxWorkAmount : '';
+    function applyChanges() {
+      var s = staff;
+      var mu = minUnitSel.value;
+      var mau = parseInt(minAmtInput.value, 10);
+      var xu = maxUnitSel.value;
+      var xau = parseInt(maxAmtInput.value, 10);
+      s.minWorkUnit = (mu === 'inherit') ? null : (mu === 'none' ? 'none' : mu);
+      s.minWorkAmount = isNaN(mau) || mau < 0 ? null : mau;
+      s.maxWorkUnit = (xu === 'inherit') ? null : (xu === 'none' ? 'none' : xu);
+      s.maxWorkAmount = isNaN(xau) || xau < 0 ? null : xau;
+      save(state.data);
+      updateStaffEditWorkRuleSummary(s);
+    }
+    minUnitSel.onchange = maxUnitSel.onchange = minAmtInput.onchange = maxAmtInput.onchange = applyChanges;
+    updateStaffEditWorkRuleSummary(staff);
+  }
 
   document.getElementById('staff-edit-cal-prev').addEventListener('click', function() {
     if (staffEditCalMonth === 0) { staffEditCalYear--; staffEditCalMonth = 11; } else staffEditCalMonth--;
